@@ -2186,26 +2186,59 @@ processImageInChunks(downloadCanvas, downloadCtx, outputSize, scale, pitch, roll
                                         now.getMinutes().toString().padStart(2, '0') + 
                                         now.getSeconds().toString().padStart(2, '0');
                         
-                        let dataURL;
+                        let mimeType;
                         let fileExtension;
+                        let quality;
                         
                         if (outputFormat === 'jpeg') {
-                            dataURL = downloadCanvas.toDataURL('image/jpeg', 0.8);
+                            mimeType = 'image/jpeg';
                             fileExtension = 'jpg';
+                            quality = 0.8;
                         } else {
-                            dataURL = downloadCanvas.toDataURL('image/png');
+                            mimeType = 'image/png';
                             fileExtension = 'png';
+                            quality = undefined;
                         }
                         
                         const filename = modeText + '_' + resolutionText + '_imgRot' + (parseFloat(imgRotateSlider.value)||0).toFixed(0) + '_' + timestamp + '.' + fileExtension;
 
-                        const link = document.createElement('a');
-                        link.download = filename;
-                        link.href = dataURL;
-                        link.click();
+                        // ボタンを元の状態に戻す（どの終わり方でも必ず呼ぶ）
+                        const resetButton = function() {
+                            downloadBtn.textContent = originalText;
+                            downloadBtn.disabled = false;
+                        };
 
-                        downloadBtn.textContent = originalText;
-                        downloadBtn.disabled = false;
+                        try {
+                            downloadCanvas.toBlob(function(blob) {
+                                try {
+                                    if (!blob) {
+                                        throw new Error('画像データの生成に失敗しました');
+                                    }
+
+                                    const url = URL.createObjectURL(blob);
+                                    const link = document.createElement('a');
+                                    link.download = filename;
+                                    link.href = url;
+                                    document.body.appendChild(link);
+                                    link.click();
+                                    document.body.removeChild(link);
+
+                                    // ダウンロード開始後にメモリを解放
+                                    setTimeout(function() {
+                                        URL.revokeObjectURL(url);
+                                    }, 10000);
+                                } catch (error) {
+                                    console.error('Download failed:', error);
+                                    alert('ダウンロードに失敗しました。メモリ不足の可能性があります。');
+                                } finally {
+                                    resetButton();
+                                }
+                            }, mimeType, quality);
+                        } catch (error) {
+                            console.error('toBlob failed:', error);
+                            alert('ダウンロードに失敗しました。メモリ不足の可能性があります。');
+                            resetButton();
+                        }
                     });
                 } catch (error) {
                     console.error('Download failed:', error);
