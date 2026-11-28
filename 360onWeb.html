@@ -20,6 +20,7 @@
  * ver.20251124 Yaw回転を追加　https://github.com/ikejun360go/360onWeb/ の360onWebTW.html 20250820版より移植
  * ver.20251201 画像表示領域のサイズ変更
  * ver.20251206 構図ガイドライン画像の読込機能を追加、コントロール部分をタブ切り替えに修正
+ * ver.20261128 iPhoneのSafariで画像ダウンロードができなくなった不具合を修正
  *
  * ------------------------------------------------------------------------------------------------
  *
@@ -2129,6 +2130,90 @@ processImageInChunks(canvas, ctx, outputSize, scale, pitch, roll, yaw, imgRot, c
             }
         }
 
+        // 保存ダイアログ：生成した画像を表示し、ユーザーのタップで保存/共有する
+        function showSaveDialog(blob, filename, mimeType) {
+            // 既に開いている場合は閉じる
+            const existing = document.getElementById('saveDialog');
+            if (existing) existing.remove();
+
+            const url = URL.createObjectURL(blob);
+
+            const overlay = document.createElement('div');
+            overlay.id = 'saveDialog';
+            overlay.style.cssText =
+                'position:fixed;top:0;left:0;width:100%;height:100%;z-index:10000;' +
+                'background:rgba(0,0,0,0.88);display:flex;flex-direction:column;' +
+                'align-items:center;justify-content:center;gap:14px;padding:16px;box-sizing:border-box;';
+
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = filename;
+            img.style.cssText = 'max-width:90%;max-height:55%;object-fit:contain;background:#222;';
+
+            const buttonStyle =
+                'padding:12px 28px;font-size:16px;font-weight:600;color:#fff;border:none;' +
+                'border-radius:10px;cursor:pointer;background:linear-gradient(45deg,#667eea,#764ba2);';
+
+            const btnRow = document.createElement('div');
+            btnRow.style.cssText = 'display:flex;gap:12px;flex-wrap:wrap;justify-content:center;';
+
+            // 保存ボタン（全環境共通：ファイルとしてダウンロード）
+            const saveBtn = document.createElement('button');
+            saveBtn.textContent = '💾 保存';
+            saveBtn.style.cssText = buttonStyle;
+            saveBtn.addEventListener('click', function() {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            });
+            btnRow.appendChild(saveBtn);
+
+            // 共有ボタン（ファイル共有が使える環境のみ表示。iPhoneでは「画像を保存」で写真に保存できる）
+            const file = new File([blob], filename, { type: mimeType });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                const shareBtn = document.createElement('button');
+                shareBtn.textContent = '📤 共有';
+                shareBtn.style.cssText = buttonStyle;
+                shareBtn.addEventListener('click', async function() {
+                    try {
+                        await navigator.share({ files: [file] });
+                    } catch (e) {
+                        // ユーザーがキャンセルした場合は何もしない
+                        if (!e || e.name !== 'AbortError') {
+                            console.warn('Share failed:', e);
+                            alert('共有に失敗しました。画像を長押しして保存してください。');
+                        }
+                    }
+                });
+                btnRow.appendChild(shareBtn);
+            }
+
+            const hint = document.createElement('div');
+            hint.textContent = 'スマートフォンでは、画像を長押しして保存することもできます';
+            hint.style.cssText = 'color:#fff;font-size:13px;text-align:center;';
+
+            const closeBtn = document.createElement('button');
+            closeBtn.textContent = '閉じる';
+            closeBtn.style.cssText = 'padding:8px 20px;font-size:14px;border-radius:8px;cursor:pointer;';
+
+            const close = function() {
+                overlay.remove();
+                // 保存処理が始まる時間を考慮して、少し待ってからメモリを解放
+                setTimeout(function() {
+                    URL.revokeObjectURL(url);
+                }, 10000);
+            };
+            closeBtn.addEventListener('click', close);
+
+            overlay.appendChild(img);
+            overlay.appendChild(btnRow);
+            overlay.appendChild(hint);
+            overlay.appendChild(closeBtn);
+            document.body.appendChild(overlay);
+        }
         // ダウンロードボタンのイベント
         document.getElementById('downloadBtn').addEventListener('click', function() {
             if (!downloadImage) {
@@ -2215,18 +2300,8 @@ processImageInChunks(downloadCanvas, downloadCtx, outputSize, scale, pitch, roll
                                         throw new Error('画像データの生成に失敗しました');
                                     }
 
-                                    const url = URL.createObjectURL(blob);
-                                    const link = document.createElement('a');
-                                    link.download = filename;
-                                    link.href = url;
-                                    document.body.appendChild(link);
-                                    link.click();
-                                    document.body.removeChild(link);
-
-                                    // ダウンロード開始後にメモリを解放
-                                    setTimeout(function() {
-                                        URL.revokeObjectURL(url);
-                                    }, 10000);
+                                    // 自動ダウンロードはせず、保存用の画面を表示する
+                                    showSaveDialog(blob, filename, mimeType);
                                 } catch (error) {
                                     console.error('Download failed:', error);
                                     alert('ダウンロードに失敗しました。メモリ不足の可能性があります。');
